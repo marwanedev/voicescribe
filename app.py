@@ -54,11 +54,11 @@ def render_sidebar() -> Dict[str, Any]:
     model_size = st.sidebar.selectbox(
         "Select Transformer Capacity",
         options=["tiny", "base", "small"],
-        index=0,
+        index=1,
         help=(
-            "tiny (39M params): Fastest on CPU (~0.3x RTF)\n"
-            "base (74M params): Balanced speed & accuracy\n"
-            "small (244M params): Highest accuracy, slower on CPU"
+            "tiny (39M params): Fastest on CPU (~0.09x RTF)\n"
+            "base (74M params): Balanced speed & accuracy (~0.19x RTF)\n"
+            "small (244M params): Highest accuracy (~0.70x RTF)"
         ),
     )
 
@@ -94,7 +94,7 @@ def render_sidebar() -> Dict[str, Any]:
         "Beam Size (1 = Greedy, 5 = Beam Search)",
         min_value=1,
         max_value=5,
-        value=1,
+        value=3,
         step=1,
         help="Greedy (1) picks the top token immediately. Beam Search (>1) explores multiple candidate sequences.",
     )

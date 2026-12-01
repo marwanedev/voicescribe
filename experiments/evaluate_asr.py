@@ -170,11 +170,11 @@ def run_configuration(
     return summary_row, per_clip_rows
 
 
-def plot_benchmark_results(summary_df: pd.DataFrame, out_path: Path) -> None:
+def plot_benchmark_results(summary_df: pd.DataFrame, out_path: Path, n_en: int, n_fr: int) -> None:
     """Create a clean 3-panel chart for the report and presentation slides."""
     fig, axes = plt.subplots(1, 3, figsize=(16.0, 5.2), constrained_layout=True)
     fig.suptitle(
-        "VoiceScribe ASR Benchmark (Held-Out Test Set N = 40: 20 EN + 20 FR)",
+        f"VoiceScribe Real Speech ASR Benchmark (Test Set N = {n_en + n_fr}: {n_en} EN + {n_fr} FR)",
         fontsize=14,
         fontweight="bold",
     )
@@ -196,7 +196,7 @@ def plot_benchmark_results(summary_df: pd.DataFrame, out_path: Path) -> None:
 
     # Panel 2: Accuracy vs Speed Trade-off (Overall WER vs Mean RTF)
     colors = ["#2563eb", "#7c3aed", "#059669", "#d97706", "#dc2626"]
-    offsets = [(8, -4), (8, 5), (8, -4), (-78, 10), (8, -4)]
+    offsets = [(8, 4), (8, -6), (8, -6), (-72, 10), (8, -4)]
     for (_, row), col, (dx, dy) in zip(summary_df.iterrows(), colors, offsets):
         axes[1].scatter(
             row["Mean_RTF"],
@@ -214,8 +214,8 @@ def plot_benchmark_results(summary_df: pd.DataFrame, out_path: Path) -> None:
             fontsize=8,
         )
     axes[1].axvline(1.0, color="#64748b", linestyle="--", linewidth=1.2, label="Real-Time Threshold (RTF = 1.0x)")
-    axes[1].set_xlim(0.2, float(summary_df["Mean_RTF"].max()) + 0.6)
-    axes[1].set_ylim(0, float(summary_df["Overall_WER_%"].max()) * 1.12)
+    axes[1].set_xlim(0.0, max(1.15, float(summary_df["Mean_RTF"].max()) + 0.25))
+    axes[1].set_ylim(0, float(summary_df["Overall_WER_%"].max()) * 1.15)
     axes[1].set_title("2. Accuracy vs. CPU Speed Trade-Off", fontsize=11, fontweight="bold")
     axes[1].set_xlabel("Mean Real-Time Factor (RTF = Inference / Audio)")
     axes[1].set_ylabel("Overall WER (%)")
@@ -229,12 +229,12 @@ def plot_benchmark_results(summary_df: pd.DataFrame, out_path: Path) -> None:
     bars = axes[2].barh(y_pos, summary_df["Overall_CER_%"], color=bar_colors[: len(ablation_labels)])
     axes[2].set_yticks(y_pos, ablation_labels, fontsize=8.5)
     axes[2].invert_yaxis()
-    axes[2].set_xlim(0, float(summary_df["Overall_CER_%"].max()) * 1.22)
+    axes[2].set_xlim(0, float(summary_df["Overall_CER_%"].max()) * 1.28)
     axes[2].set_title("3. Overall CER (%) Across Configs", fontsize=11, fontweight="bold")
     axes[2].set_xlabel("Overall Character Error Rate (CER %)")
     axes[2].grid(axis="x", alpha=0.3)
     for bar, val in zip(bars, summary_df["Overall_CER_%"]):
-        axes[2].text(val + 1.2, bar.get_y() + bar.get_height() / 2, f"{val:.2f}%", va="center", fontsize=8.5)
+        axes[2].text(val + 0.15, bar.get_y() + bar.get_height() / 2, f"{val:.2f}%", va="center", fontsize=8.5)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=160)
@@ -285,10 +285,12 @@ def main() -> None:
     summary_df.to_csv(SUMMARY_CSV, index=False)
     details_df.to_csv(DETAILS_CSV, index=False)
 
-    plot_benchmark_results(summary_df, BENCHMARK_FIG)
+    n_en = int((test_df["language"] == "en").sum())
+    n_fr = int((test_df["language"] == "fr").sum())
+    plot_benchmark_results(summary_df, BENCHMARK_FIG, n_en=n_en, n_fr=n_fr)
 
     print("\n" + "=" * 80)
-    print("  ASR Benchmark Summary Table (N = 40 Test Clips)")
+    print(f"  ASR Benchmark Summary Table (N = {len(test_df)} Test Clips)")
     print("=" * 80)
     print(summary_df.to_string(index=False))
     print(f"\nSaved Summary CSV   : {SUMMARY_CSV.relative_to(PROJECT_ROOT)}")

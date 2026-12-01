@@ -82,18 +82,32 @@ def augment_acoustic_channel(waveform: np.ndarray, seed: int, is_test: bool = Fa
     return (colored + pink).astype(np.float32)
 
 
+def extract_spectral_mfcc(waveform: np.ndarray) -> np.ndarray:
+    """
+    Peak-normalize waveform and extract 24-D pure spectral MFCCs (`MFCC[1..12]` mean & std).
+
+    Why drop `MFCC[0]` (indices 0 and 13)?
+    `MFCC[0]` encodes overall signal energy/loudness. Dropping it and peak-normalizing
+    prevents the classifier from cheating on microphone volume differences between sessions
+    and forces it to rely strictly on phonetic vocal-tract shape.
+    """
+    peak = float(np.max(np.abs(waveform))) if len(waveform) > 0 else 1.0
+    norm_wave = (waveform / max(peak, 1e-8)).astype(np.float32)
+    _, vec26 = extract_mfcc_features(norm_wave, sr=SAMPLE_RATE, n_mfcc=13)
+    return np.delete(vec26, [0, 13]).astype(np.float32)
+
+
 def build_feature_dataset(
     metadata_csv: Path = METADATA_CSV,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, pd.DataFrame]:
     """
-    Extract 26-D MFCC feature vectors for all clips in `data/metadata.csv`.
+    Extract 24-D loudness-invariant spectral MFCC vectors for all real speech clips in
+    `data/metadata.csv`.
 
-    - Training split (`split == 'train'`, 160 clips): uses standard Data Augmentation
-      by including BOTH the original 16 kHz waveform AND a noisy/channel-tilted version
-      (320 training samples total) so the classifier generalizes to both clean files and
-      noisy microphones.
-    - Test split (`split == 'test'`, 40 clips): held strictly unseen and evaluated under
-      challenging noisy/channel conditions.
+    - Training split (`split == 'train'`): uses Data Augmentation by including BOTH
+      the original real human recording AND a lightly noise/channel-augmented copy so
+      the model generalizes to both clean and noisy microphone inputs.
+    - Test split (`split == 'test'`): evaluated strictly on untouched real recordings!
     """
     df = pd.read_csv(metadata_csv)
     X_train_list, y_train_list = [], []
@@ -105,15 +119,14 @@ def build_feature_dataset(
         label = int(row["label"])  # 0 = English, 1 = French
 
         if str(row["split"]) == "train":
-            _, clean_vec = extract_mfcc_features(waveform, sr=SAMPLE_RATE, n_mfcc=13)
+            clean_vec = extract_spectral_mfcc(waveform)
             noisy_wave = augment_acoustic_channel(waveform, seed=5000 + int(idx), is_test=False)
-            _, noisy_vec = extract_mfcc_features(noisy_wave, sr=SAMPLE_RATE, n_mfcc=13)
+            noisy_vec = extract_spectral_mfcc(noisy_wave)
             X_train_list.extend([clean_vec, noisy_vec])
             y_train_list.extend([label, label])
         else:
-            noisy_wave = augment_acoustic_channel(waveform, seed=5000 + int(idx), is_test=True)
-            _, noisy_vec = extract_mfcc_features(noisy_wave, sr=SAMPLE_RATE, n_mfcc=13)
-            X_test_list.append(noisy_vec)
+            clean_test_vec = extract_spectral_mfcc(waveform)
+            X_test_list.append(clean_test_vec)
             y_test_list.append(label)
 
     return (
@@ -131,7 +144,12 @@ def get_candidate_models() -> Dict[str, Pipeline]:
         "MFCC + Logistic Regression": Pipeline(
             [
                 ("scaler", StandardScaler()),
-                ("clf", LogisticRegression(C=1.0, max_iter=500, random_state=42)),
+                (
+                    "clf",
+                    LogisticRegression(
+                        C=1.0, max_iter=500, class_weight="balanced", random_state=42
+                    ),
+                ),
             ]
         ),
         "MFCC + Random Forest": Pipeline(
@@ -140,7 +158,10 @@ def get_candidate_models() -> Dict[str, Pipeline]:
                 (
                     "clf",
                     RandomForestClassifier(
-                        n_estimators=100, max_depth=8, random_state=42
+                        n_estimators=100,
+                        max_depth=8,
+                        class_weight="balanced",
+                        random_state=42,
                     ),
                 ),
             ]
@@ -244,8 +265,8 @@ def predict_language_mfcc(
     bundle = _CLASSIFIER_CACHE[key]
     pipe: Pipeline = bundle["pipeline"]
 
-    _, vec26 = extract_mfcc_features(waveform, sr=SAMPLE_RATE, n_mfcc=13)
-    probs = pipe.predict_proba(vec26.reshape(1, -1))[0]
+    vec24 = extract_spectral_mfcc(waveform)
+    probs = pipe.predict_proba(vec24.reshape(1, -1))[0]
     prob_en = float(probs[0])
     prob_fr = float(probs[1])
     pred_lang = "fr" if prob_fr >= prob_en else "en"

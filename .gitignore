@@ -29,6 +29,7 @@ report/
 
 # Large audio, video, dataset, and raw model weights
 data/raw/
+data/real_raw/
 *.mp3
 *.wav
 !data/samples/*.wav

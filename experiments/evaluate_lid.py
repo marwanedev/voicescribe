@@ -54,17 +54,20 @@ def main() -> None:
     y_test = train_summary["y_test"]
     test_df = train_summary["test_df"]
 
-    # 2. Evaluate Whisper (`tiny`) zero-shot Language ID on the exact same 40 test clips
-    print("Evaluating local Whisper (`tiny`) zero-shot Language ID on the 40 test clips...")
+    n_test = len(y_test)
+    n_en_test = int((y_test == 0).sum())
+    n_fr_test = int((y_test == 1).sum())
+
+    # 2. Evaluate Whisper (`tiny`) zero-shot Language ID on the exact same untouched real test clips
+    print(f"Evaluating local Whisper (`tiny`) zero-shot Language ID on the {n_test} real test clips...")
     whisper_model = load_whisper_model("tiny", device="cpu")
     w_preds = []
     w_probs_fr = []
 
-    for idx, row in test_df.iterrows():
+    for _, row in test_df.iterrows():
         wav_path = PROJECT_ROOT / str(row["file_path"])
         waveform = load_and_preprocess_audio(wav_path, target_sr=SAMPLE_RATE)
-        noisy_wave = augment_acoustic_channel(waveform, seed=5000 + int(row.name), is_test=True)
-        lid_info = detect_spoken_language(whisper_model, noisy_wave)
+        lid_info = detect_spoken_language(whisper_model, waveform)
         prob_fr = float(lid_info["en_vs_fr_probs"]["fr"])
         pred_label = 1 if lid_info["predicted_lang"] == "fr" else 0
         w_preds.append(pred_label)
@@ -100,14 +103,14 @@ def main() -> None:
     METRICS_CSV.parent.mkdir(parents=True, exist_ok=True)
     metrics_df.to_csv(METRICS_CSV, index=False)
 
-    print("\n--- Classification Results on Held-Out Test Set (N = 40: 20 EN + 20 FR) ---")
+    print(f"\n--- Classification Results on Held-Out Real Test Set (N = {n_test}: {n_en_test} EN + {n_fr_test} FR) ---")
     print(metrics_df.to_string(index=False))
     print(f"\nBest Custom Model Saved : {train_summary['best_model_name']} -> {train_summary['saved_path'].relative_to(PROJECT_ROOT)}")
 
     # 4. Plot ROC-AUC Curves + Confusion Matrices
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.4), constrained_layout=True)
     fig.suptitle(
-        "Spoken Language Identification (English vs. French) — ROC-AUC & Confusion Matrices (Test N=40)",
+        f"Spoken Language Identification (Real EN vs. FR) — ROC-AUC & Confusion Matrices (Test N={n_test})",
         fontsize=13,
         fontweight="bold",
     )

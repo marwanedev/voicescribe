@@ -78,10 +78,16 @@ def main() -> None:
         ("rms_energy", "RMS Energy (amplitude)"),
     ]
 
+    n_total = len(df)
+    n_en = int((df["language"] == "en").sum())
+    n_fr = int((df["language"] == "fr").sum())
+    en_pct = round(100.0 * n_en / max(n_total, 1), 1)
+    fr_pct = round(100.0 * n_fr / max(n_total, 1), 1)
+
     rows = []
     for col, label in metrics_to_summarize:
-        rows.append(compute_descriptive_row(df[col], label, "All Dataset (N=200)"))
-        for lang_code, lang_label in [("en", "English (N=100)"), ("fr", "French (N=100)")]:
+        rows.append(compute_descriptive_row(df[col], label, f"All Dataset (N={n_total})"))
+        for lang_code, lang_label in [("en", f"English (N={n_en})"), ("fr", f"French (N={n_fr})")]:
             sub = df[df["language"] == lang_code][col]
             rows.append(compute_descriptive_row(sub, label, lang_label))
 
@@ -95,7 +101,7 @@ def main() -> None:
     # Build 4-panel publication figure for report & presentation slides
     fig, axes = plt.subplots(2, 2, figsize=(12, 8.5), constrained_layout=True)
     fig.suptitle(
-        "VoiceScribe Bilingual Dataset (N = 200) — Exploratory Data Analysis & Statistics",
+        f"VoiceScribe Real Human Speech Dataset (N = {n_total}) — Exploratory Data Analysis",
         fontsize=14,
         fontweight="bold",
     )
@@ -110,7 +116,7 @@ def main() -> None:
         edgecolor="#1e293b",
         rot=0,
     )
-    axes[0, 0].set_title("1. Class Distribution & Train/Test Split (50% EN / 50% FR)", fontweight="bold")
+    axes[0, 0].set_title(f"1. Class Distribution & 80/20 Split ({en_pct}% EN / {fr_pct}% FR)", fontweight="bold")
     axes[0, 0].set_xlabel("Language Class")
     axes[0, 0].set_ylabel("Number of Audio Clips")
     axes[0, 0].legend(["Train Split (80%)", "Test Split (20%)"])
