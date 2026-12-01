@@ -167,21 +167,27 @@ def resolve_input_audio() -> Optional[Path]:
         st.audio(uploaded)
         return temp_path
 
-    sample_choice = st.selectbox(
-        "Select Built-in Sample:",
-        options=[
-            "sample_en.wav — English Speech Sample",
-            "sample_fr.wav — French Speech Sample",
-        ],
-    )
-    sample_name = "sample_en.wav" if sample_choice.startswith("sample_en") else "sample_fr.wav"
-    sample_path = SAMPLES_DIR / sample_name
-    if sample_path.exists():
-        st.audio(str(sample_path))
-        return sample_path
-    else:
-        st.warning("Sample WAV files not found. Run `python scripts/test_audio_utils.py` first.")
+    options_list = []
+    real_en = PROJECT_ROOT / "data" / "real_raw" / "eng" / "rec.81.eng 81.wav"
+    real_fr = PROJECT_ROOT / "data" / "real_raw" / "fr" / "rec.64.fr64.wav"
+    if real_en.exists():
+        options_list.append(("Real Test Clip — English (rec.81.eng 81.wav)", real_en))
+    if real_fr.exists():
+        options_list.append(("Real Test Clip — French (rec.64.fr64.wav)", real_fr))
+    if (SAMPLES_DIR / "sample_en.wav").exists():
+        options_list.append(("TTS Demo Sample — English (sample_en.wav)", SAMPLES_DIR / "sample_en.wav"))
+    if (SAMPLES_DIR / "sample_fr.wav").exists():
+        options_list.append(("TTS Demo Sample — French (sample_fr.wav)", SAMPLES_DIR / "sample_fr.wav"))
+
+    if not options_list:
+        st.warning("No demo samples found.")
         return None
+
+    labels = [lbl for lbl, _ in options_list]
+    sample_choice = st.selectbox("Select Demo Sample:", options=labels)
+    sample_path = dict(options_list)[sample_choice]
+    st.audio(str(sample_path))
+    return sample_path
 
 
 def render_results_panel(data: Dict[str, Any], key_prefix: str = "mvp") -> None:
@@ -194,29 +200,25 @@ def render_results_panel(data: Dict[str, Any], key_prefix: str = "mvp") -> None:
 
     mfcc_lid = predict_language_mfcc(data["waveform"])
 
-    col1, col2, col3, col4, col5 = st.columns(5)
+    col1, col2, col3, col4 = st.columns(4)
     col1.metric(
         "Whisper Language ID",
-        f"{lid['predicted_lang_name']} ({lid['predicted_lang'].upper()})",
-    )
-    col2.metric(
-        "Whisper Confidence",
-        f"{lid['confidence'] * 100:.2f}%",
+        f"{lid['predicted_lang'].upper()} ({lid['confidence'] * 100:.1f}%)",
     )
     if mfcc_lid is not None:
-        col3.metric(
+        col2.metric(
             "Custom MFCC Model",
-            f"{mfcc_lid['predicted_lang_name']} ({mfcc_lid['confidence'] * 100:.1f}%)",
+            f"{mfcc_lid['predicted_lang'].upper()} ({mfcc_lid['confidence'] * 100:.1f}%)",
         )
     else:
-        col3.metric("Custom MFCC Model", "Not Trained")
-    col4.metric(
+        col2.metric("Custom MFCC Model", "Not Trained")
+    col3.metric(
         "Audio Duration",
         f"{asr['audio_duration_sec']} s",
     )
-    col5.metric(
-        "CPU Time (RTF)",
-        f"{asr['inference_time_sec']} s ({asr['rtf']}x)",
+    col4.metric(
+        "CPU Time & RTF",
+        f"{asr['inference_time_sec']}s ({asr['rtf']}x)",
     )
 
     en_prob = lid["en_vs_fr_probs"].get("en", 0.0) * 100
