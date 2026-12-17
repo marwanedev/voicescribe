@@ -62,6 +62,9 @@ Both teammates use **Python 3.14.x**, **FFmpeg 9.x**, and exact pinned versions 
    ```powershell
    .\.venv\Scripts\python.exe scripts/check_env.py
    ```
+4. **Launch Offline as Local Desktop Software (Zero Internet Required):**
+   - Double-click `VoiceScribe.bat` (opens VoiceScribe in a standalone desktop window on `127.0.0.1:8501`).
+   - *(Optional)* Run `.\Create_Desktop_Shortcut.ps1` once to add a **VoiceScribe** icon to your Windows Desktop.
 
 ---
 
