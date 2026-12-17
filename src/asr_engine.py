@@ -10,6 +10,7 @@ This module runs OpenAI's Whisper Encoder-Decoder Transformer 100% locally on CP
    `temperature`) and calculates the Real-Time Factor (RTF = inference_time / audio_duration).
 """
 
+import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -20,6 +21,18 @@ from src.audio_utils import SAMPLE_RATE
 
 # In-memory cache so models are loaded once per session
 _MODEL_CACHE: Dict[str, Any] = {}
+# Whisper's KV-cache attaches mutable forward hooks to decoder layers, so concurrent
+# or interrupted Streamlit runs must be serialized and hooks cleared cleanly.
+_INFERENCE_LOCK = threading.Lock()
+
+
+def _clear_decoder_hooks(model: Any) -> None:
+    """Remove any leftover Whisper KV-cache forward hooks from interrupted runs."""
+    decoder = getattr(model, "decoder", None)
+    if decoder is not None:
+        for mod in decoder.modules():
+            if mod._forward_hooks:
+                mod._forward_hooks.clear()
 
 SUPPORTED_MODELS: Tuple[str, ...] = ("tiny", "base", "small", "medium")
 LANGUAGE_NAMES: Dict[str, str] = {
@@ -67,7 +80,12 @@ def detect_spoken_language(
     audio_30s = whisper.pad_or_trim(waveform)
     mel = whisper.log_mel_spectrogram(audio_30s).to(model.device)
 
-    _, all_probs = model.detect_language(mel)
+    with _INFERENCE_LOCK:
+        _clear_decoder_hooks(model)
+        try:
+            _, all_probs = model.detect_language(mel)
+        finally:
+            _clear_decoder_hooks(model)
 
     # Top language across all 99 languages Whisper knows
     raw_top_lang = max(all_probs, key=all_probs.get)
@@ -146,7 +164,12 @@ def transcribe_audio(
     if beam_size > 1:
         decode_kwargs["beam_size"] = beam_size
 
-    raw_result = model.transcribe(waveform, **decode_kwargs)
+    with _INFERENCE_LOCK:
+        _clear_decoder_hooks(model)
+        try:
+            raw_result = model.transcribe(waveform, **decode_kwargs)
+        finally:
+            _clear_decoder_hooks(model)
     inference_time_sec = time.perf_counter() - t0
     rtf = inference_time_sec / audio_duration_sec
 
