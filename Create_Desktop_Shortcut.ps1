@@ -1,5 +1,5 @@
 ﻿# Installs VoiceScribe as a local Windows application shortcut on Desktop & Start Menu
-$ProjectRoot = Split-Path -Parent $MyCommand.Path
+$ProjectRoot = $PSScriptRoot
 $TargetBat = Join-Path $ProjectRoot "VoiceScribe.bat"
 
 $DesktopDir = [Environment]::GetFolderPath("Desktop")
